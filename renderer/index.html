@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeepSeek 余额监控</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header>
+      <h1>DeepSeek 余额监控</h1>
+      <span id="status-badge" class="badge badge-idle">等待中</span>
+    </header>
+
+    <!-- Key selector -->
+    <section id="key-section">
+      <div class="key-selector">
+        <label>API Key：</label>
+        <select id="key-select">
+          <option value="">-- 请添加 API Key --</option>
+        </select>
+      </div>
+      <div class="key-actions">
+        <input type="password" id="key-input" placeholder="sk-..." />
+        <button id="key-add-btn">添加</button>
+        <button id="key-delete-btn" class="danger">删除当前</button>
+      </div>
+    </section>
+
+    <!-- Dashboard cards -->
+    <section id="dashboard">
+      <div class="card">
+        <div class="card-label">总余额</div>
+        <div class="card-value" id="total-balance">--</div>
+      </div>
+      <div class="card">
+        <div class="card-label">充值余额</div>
+        <div class="card-value" id="topped-up-balance">--</div>
+      </div>
+      <div class="card">
+        <div class="card-label">赠送余额</div>
+        <div class="card-value" id="granted-balance">--</div>
+      </div>
+      <div class="card">
+        <div class="card-label">账户状态</div>
+        <div class="card-value" id="account-status">--</div>
+      </div>
+    </section>
+
+    <!-- Chart -->
+    <section id="chart-section">
+      <div class="section-header">
+        <h2>余额趋势</h2>
+        <span id="history-range">最近 24 小时</span>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="balance-chart"></canvas>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings-section">
+      <h2>设置</h2>
+      <div class="settings-row">
+        <label>刷新间隔（秒）：</label>
+        <input type="number" id="polling-interval" min="10" value="300" />
+        <button id="settings-save-btn">保存</button>
+      </div>
+      <div class="settings-row">
+        <label>余额预警阈值（元）：</label>
+        <input type="number" id="alert-threshold" min="0" value="10" />
+        <button id="refresh-now-btn" class="secondary">立即刷新</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

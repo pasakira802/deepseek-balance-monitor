@@ -1,0 +1,277 @@
+let chart = null;
+let currentData = { history: [] };
+
+// ── Format helpers ──
+function formatCurrency(val, currency) {
+  const symbol = currency === 'CNY' ? '¥' : '$';
+  return `${symbol}${parseFloat(val).toFixed(2)}`;
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+}
+
+// ── Chart ──
+function initChart() {
+  const ctx = document.getElementById('balance-chart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: '总余额',
+        data: [],
+        borderColor: '#4fc3f7',
+        backgroundColor: 'rgba(79, 195, 247, 0.08)',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 2,
+        pointHoverRadius: 5,
+        borderWidth: 2,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2736',
+          titleColor: '#e8edf2',
+          bodyColor: '#e8edf2',
+          borderColor: '#2a3a4e',
+          borderWidth: 1,
+          callbacks: {
+            label: (ctx) => `${formatCurrency(ctx.parsed.y, currentData.currency || 'CNY')}`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8899aa', maxTicksLimit: 8, font: { size: 11 } },
+          grid: { color: 'rgba(42, 58, 78, 0.5)' },
+        },
+        y: {
+          ticks: { color: '#8899aa', font: { size: 11 } },
+          grid: { color: 'rgba(42, 58, 78, 0.5)' },
+        },
+      },
+    },
+  });
+}
+
+function updateChart(history) {
+  if (!chart) return;
+
+  // Filter to last 24 hours
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const filtered = history.filter(h => h.timestamp >= cutoff);
+
+  if (filtered.length < 2) {
+    // Show all if not enough recent data
+    const labels = history.map(h => formatTime(h.timestamp));
+    const data = history.map(h => h.total_balance);
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    document.getElementById('history-range').textContent =
+      history.length ? '所有记录' : '暂无数据';
+  } else {
+    chart.data.labels = filtered.map(h => formatTime(h.timestamp));
+    chart.data.datasets[0].data = filtered.map(h => h.total_balance);
+    document.getElementById('history-range').textContent = '最近 24 小时';
+  }
+
+  chart.update();
+}
+
+// ── Dashboard update ──
+function updateDashboard(data) {
+  const total = document.getElementById('total-balance');
+  const toppedUp = document.getElementById('topped-up-balance');
+  const granted = document.getElementById('granted-balance');
+  const status = document.getElementById('account-status');
+  const badge = document.getElementById('status-badge');
+
+  if (!data.balance) {
+    total.textContent = '--';
+    toppedUp.textContent = '--';
+    granted.textContent = '--';
+    status.textContent = '--';
+    return;
+  }
+
+  const b = data.balance;
+  const currency = b.currency || 'CNY';
+  currentData.currency = currency;
+
+  total.textContent = formatCurrency(b.total_balance, currency);
+  toppedUp.textContent = formatCurrency(b.topped_up_balance || 0, currency);
+  granted.textContent = formatCurrency(b.granted_balance || 0, currency);
+
+  if (data.is_available) {
+    status.textContent = '可用';
+    status.className = 'card-value positive';
+  } else {
+    status.textContent = '不可用';
+    status.className = 'card-value danger';
+  }
+
+  // Total balance color
+  const totalVal = parseFloat(b.total_balance);
+  if (totalVal <= 0) total.className = 'card-value danger';
+  else if (totalVal < 10) total.className = 'card-value warning';
+  else total.className = 'card-value positive';
+
+  // Badge
+  badge.className = 'badge badge-ok';
+  badge.textContent = '正常';
+}
+
+function setLoading(loading) {
+  const badge = document.getElementById('status-badge');
+  if (loading) {
+    badge.className = 'badge badge-loading';
+    badge.textContent = '查询中';
+  }
+}
+
+function setError(msg) {
+  const badge = document.getElementById('status-badge');
+  badge.className = 'badge badge-error';
+  badge.textContent = msg || '错误';
+}
+
+// ── Key management ──
+function populateKeySelect(keys, currentIndex) {
+  const select = document.getElementById('key-select');
+  select.innerHTML = '';
+  if (!keys || !keys.length) {
+    select.innerHTML = '<option value="">-- 请添加 API Key --</option>';
+    return;
+  }
+  keys.forEach((key, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `Key #${i + 1} (${key.substring(0, 8)}...)`;
+    if (i === currentIndex) opt.selected = true;
+    select.appendChild(opt);
+  });
+}
+
+// ── Initialization ──
+async function init() {
+  initChart();
+
+  try {
+    const data = await window.deepseekAPI.getInitialData();
+    currentData = data;
+
+    populateKeySelect(data.keys, data.currentKeyIndex);
+    document.getElementById('polling-interval').value = data.settings.pollingInterval;
+    document.getElementById('alert-threshold').value = data.settings.alertThreshold;
+
+    if (data.history && data.history.length) {
+      updateChart(data.history);
+    }
+  } catch (err) {
+    console.error('init error:', err);
+    setError('初始化失败');
+  }
+
+  // Listen for updates
+  window.deepseekAPI.onBalanceUpdated((data) => {
+    updateDashboard(data);
+    // Refresh history
+    window.deepseekAPI.getHistory().then(history => {
+      currentData.history = history;
+      updateChart(history);
+    });
+  });
+
+  window.deepseekAPI.onAlert((message) => {
+    setError(message);
+    setTimeout(() => {
+      document.getElementById('status-badge').className = 'badge badge-ok';
+      document.getElementById('status-badge').textContent = '正常';
+    }, 5000);
+  });
+}
+
+// ── Event listeners ──
+document.addEventListener('DOMContentLoaded', () => {
+  init();
+
+  // Key switch
+  document.getElementById('key-select').addEventListener('change', async (e) => {
+    const index = parseInt(e.target.value);
+    if (isNaN(index)) return;
+    setLoading(true);
+    const result = await window.deepseekAPI.switchKey(index);
+    if (result.ok && result.history) {
+      updateChart(result.history);
+    }
+    // Trigger refresh
+    await window.deepseekAPI.refreshNow();
+    setLoading(false);
+  });
+
+  // Add key
+  document.getElementById('key-add-btn').addEventListener('click', async () => {
+    const input = document.getElementById('key-input');
+    const key = input.value.trim();
+    if (!key) return;
+    input.value = '';
+    setLoading(true);
+    const result = await window.deepseekAPI.addKey(key);
+    if (result.ok) {
+      populateKeySelect(result.keys, result.keys.length - 1);
+      await window.deepseekAPI.refreshNow();
+    } else {
+      setError(result.error);
+    }
+    setLoading(false);
+  });
+
+  // Delete key
+  document.getElementById('key-delete-btn').addEventListener('click', async () => {
+    const select = document.getElementById('key-select');
+    const index = parseInt(select.value);
+    if (isNaN(index)) return;
+    setLoading(true);
+    const result = await window.deepseekAPI.deleteKey(index);
+    if (result.ok) {
+      populateKeySelect(result.keys, result.currentKeyIndex);
+      if (!result.keys.length) {
+        document.getElementById('total-balance').textContent = '--';
+        document.getElementById('topped-up-balance').textContent = '--';
+        document.getElementById('granted-balance').textContent = '--';
+        document.getElementById('account-status').textContent = '--';
+      }
+    }
+    setLoading(false);
+  });
+
+  // Save settings
+  document.getElementById('settings-save-btn').addEventListener('click', async () => {
+    const interval = parseInt(document.getElementById('polling-interval').value) || 300;
+    const threshold = parseFloat(document.getElementById('alert-threshold').value) || 10;
+    await window.deepseekAPI.updateSettings({
+      pollingInterval: interval,
+      alertThreshold: threshold,
+    });
+  });
+
+  // Refresh now
+  document.getElementById('refresh-now-btn').addEventListener('click', async () => {
+    setLoading(true);
+    await window.deepseekAPI.refreshNow();
+    setLoading(false);
+  });
+
+  // Enter key to add
+  document.getElementById('key-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('key-add-btn').click();
+  });
+});
