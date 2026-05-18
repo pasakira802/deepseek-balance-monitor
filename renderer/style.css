@@ -181,18 +181,73 @@ button.danger { background: var(--danger); color: #fff; }
 button.secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
 
 /* Floating mode */
-body.floating-mode { padding: 10px; overflow: hidden; }
+#floating-bar { display: none; }
+
+body.floating-mode { padding: 0; overflow: hidden; }
+body.floating-mode #floating-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+body.floating-mode .floating-bar-drag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  height: 100%;
+  -webkit-app-region: drag;
+}
+body.floating-mode .floating-bar-dots {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1;
+}
+body.floating-mode .floating-bar-dots::before { content: '⠿'; letter-spacing: 1px; }
+body.floating-mode #floating-bar-balance {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+body.floating-mode #floating-bar-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+body.floating-mode #floating-bar-close:hover {
+  background: var(--danger);
+  color: #fff;
+}
 body.floating-mode #app { max-width: 100%; }
-body.floating-mode header { margin-bottom: 10px; }
-body.floating-mode header h1 { font-size: 14px; }
+body.floating-mode header { display: none; }
 body.floating-mode #key-section { display: none; }
 body.floating-mode #chart-section { display: none; }
 body.floating-mode #settings-section { display: none; }
 body.floating-mode #dashboard {
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
+  padding: 8px;
   margin-bottom: 0;
 }
 body.floating-mode .card { padding: 8px 4px; }
 body.floating-mode .card-label { font-size: 10px; margin-bottom: 4px; }
 body.floating-mode .card-value { font-size: 18px; }
+body.floating-mode .badge { font-size: 11px; padding: 2px 8px; }

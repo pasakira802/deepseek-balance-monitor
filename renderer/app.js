@@ -127,6 +127,9 @@ function updateDashboard(data) {
   // Badge
   badge.className = 'badge badge-ok';
   badge.textContent = '正常';
+
+  // Update floating bar balance
+  updateFloatingBarBalance();
 }
 
 function setLoading(loading) {
@@ -167,13 +170,23 @@ function updateFloatingUI(floating) {
   if (floating) {
     btn.textContent = '关闭悬浮';
     btn.className = 'danger';
-    hint.textContent = '双击窗口可退出悬浮模式';
+    hint.textContent = '拖拽顶栏移动，或点击 ✕ 退出';
     document.body.classList.add('floating-mode');
   } else {
     btn.textContent = '开启悬浮';
     btn.className = 'secondary';
     hint.textContent = '窗口置顶缩小，常驻桌面';
     document.body.classList.remove('floating-mode');
+  }
+  updateFloatingBarBalance();
+}
+
+function updateFloatingBarBalance() {
+  const barBalance = document.getElementById('floating-bar-balance');
+  const totalEl = document.getElementById('total-balance');
+  if (barBalance && totalEl) {
+    const text = totalEl.textContent;
+    barBalance.textContent = text !== '--' ? text : '--';
   }
 }
 
@@ -334,12 +347,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Double-click to exit floating mode
-  document.addEventListener('dblclick', async () => {
-    const state = await window.deepseekAPI.getFloatingState();
-    if (state.floating) {
+  // Floating bar close button
+  document.getElementById('floating-bar-close').addEventListener('click', async () => {
+    try {
       const result = await window.deepseekAPI.toggleFloating();
       updateFloatingUI(result.floating);
+    } catch (err) {
+      console.error('exit floating error:', err);
     }
   });
 });
