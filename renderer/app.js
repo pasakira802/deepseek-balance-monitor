@@ -183,11 +183,12 @@ async function init() {
   // Listen for updates
   window.deepseekAPI.onBalanceUpdated((data) => {
     updateDashboard(data);
-    // Refresh history
-    window.deepseekAPI.getHistory().then(history => {
-      currentData.history = history;
-      updateChart(history);
-    });
+    window.deepseekAPI.getHistory()
+      .then(history => {
+        currentData.history = history;
+        updateChart(history);
+      })
+      .catch(err => console.error('getHistory error:', err));
   });
 
   window.deepseekAPI.onAlert((message) => {
@@ -205,16 +206,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Key switch
   document.getElementById('key-select').addEventListener('change', async (e) => {
-    const index = parseInt(e.target.value);
-    if (isNaN(index)) return;
-    setLoading(true);
-    const result = await window.deepseekAPI.switchKey(index);
-    if (result.ok && result.history) {
-      updateChart(result.history);
+    try {
+      const index = parseInt(e.target.value);
+      if (isNaN(index)) return;
+      setLoading(true);
+      const result = await window.deepseekAPI.switchKey(index);
+      if (result.ok && result.history) {
+        updateChart(result.history);
+      }
+      await window.deepseekAPI.refreshNow();
+    } catch (err) {
+      console.error('switch key error:', err);
+      setError('切换 Key 失败');
+    } finally {
+      setLoading(false);
     }
-    // Trigger refresh
-    await window.deepseekAPI.refreshNow();
-    setLoading(false);
   });
 
   // Add key
@@ -223,51 +229,73 @@ document.addEventListener('DOMContentLoaded', () => {
     const key = input.value.trim();
     if (!key) return;
     input.value = '';
-    setLoading(true);
-    const result = await window.deepseekAPI.addKey(key);
-    if (result.ok) {
-      populateKeySelect(result.keys, result.keys.length - 1);
-      await window.deepseekAPI.refreshNow();
-    } else {
-      setError(result.error);
+    try {
+      setLoading(true);
+      const result = await window.deepseekAPI.addKey(key);
+      if (result.ok) {
+        populateKeySelect(result.keys, result.keys.length - 1);
+        await window.deepseekAPI.refreshNow();
+      } else {
+        setError(result.error);
+      }
+    } catch (err) {
+      console.error('add key error:', err);
+      setError('添加 Key 失败');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   });
 
   // Delete key
   document.getElementById('key-delete-btn').addEventListener('click', async () => {
-    const select = document.getElementById('key-select');
-    const index = parseInt(select.value);
-    if (isNaN(index)) return;
-    setLoading(true);
-    const result = await window.deepseekAPI.deleteKey(index);
-    if (result.ok) {
-      populateKeySelect(result.keys, result.currentKeyIndex);
-      if (!result.keys.length) {
-        document.getElementById('total-balance').textContent = '--';
-        document.getElementById('topped-up-balance').textContent = '--';
-        document.getElementById('granted-balance').textContent = '--';
-        document.getElementById('account-status').textContent = '--';
+    try {
+      const select = document.getElementById('key-select');
+      const index = parseInt(select.value);
+      if (isNaN(index)) return;
+      setLoading(true);
+      const result = await window.deepseekAPI.deleteKey(index);
+      if (result.ok) {
+        populateKeySelect(result.keys, result.currentKeyIndex);
+        if (!result.keys.length) {
+          document.getElementById('total-balance').textContent = '--';
+          document.getElementById('topped-up-balance').textContent = '--';
+          document.getElementById('granted-balance').textContent = '--';
+          document.getElementById('account-status').textContent = '--';
+        }
       }
+    } catch (err) {
+      console.error('delete key error:', err);
+      setError('删除 Key 失败');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   });
 
   // Save settings
   document.getElementById('settings-save-btn').addEventListener('click', async () => {
-    const interval = parseInt(document.getElementById('polling-interval').value) || 300;
-    const threshold = parseFloat(document.getElementById('alert-threshold').value) || 10;
-    await window.deepseekAPI.updateSettings({
-      pollingInterval: interval,
-      alertThreshold: threshold,
-    });
+    try {
+      const interval = parseInt(document.getElementById('polling-interval').value) || 300;
+      const threshold = parseFloat(document.getElementById('alert-threshold').value) || 10;
+      await window.deepseekAPI.updateSettings({
+        pollingInterval: interval,
+        alertThreshold: threshold,
+      });
+    } catch (err) {
+      console.error('save settings error:', err);
+    }
   });
 
   // Refresh now
   document.getElementById('refresh-now-btn').addEventListener('click', async () => {
-    setLoading(true);
-    await window.deepseekAPI.refreshNow();
-    setLoading(false);
+    try {
+      setLoading(true);
+      await window.deepseekAPI.refreshNow();
+    } catch (err) {
+      console.error('refresh error:', err);
+      setError('刷新失败');
+    } finally {
+      setLoading(false);
+    }
   });
 
   // Enter key to add
