@@ -179,3 +179,20 @@ button {
 button:hover { opacity: 0.85; }
 button.danger { background: var(--danger); color: #fff; }
 button.secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+
+/* Floating mode */
+body.floating-mode { padding: 10px; overflow: hidden; }
+body.floating-mode #app { max-width: 100%; }
+body.floating-mode header { margin-bottom: 10px; }
+body.floating-mode header h1 { font-size: 14px; }
+body.floating-mode #key-section { display: none; }
+body.floating-mode #chart-section { display: none; }
+body.floating-mode #settings-section { display: none; }
+body.floating-mode #dashboard {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 0;
+}
+body.floating-mode .card { padding: 8px 4px; }
+body.floating-mode .card-label { font-size: 10px; margin-bottom: 4px; }
+body.floating-mode .card-value { font-size: 18px; }

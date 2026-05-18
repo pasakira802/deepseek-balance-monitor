@@ -21,6 +21,7 @@ let tray = null;
 let pollingTimer = null;
 let lastAlerted = {};
 let pollingInProgress = false;
+let isFloating = false;
 
 function loadStore() {
   try {
@@ -291,6 +292,28 @@ function setupIPC() {
   ipcMain.handle('get-history', () => {
     const keyHash = store.keys[store.currentKeyIndex] ? getKeyHash(store.keys[store.currentKeyIndex]) : null;
     return keyHash ? (store.history[keyHash] || []) : [];
+  });
+
+  ipcMain.handle('toggle-floating', () => {
+    isFloating = !isFloating;
+    if (isFloating) {
+      const { screen } = require('electron');
+      const workArea = screen.getPrimaryDisplay().workAreaSize;
+      mainWindow.setAlwaysOnTop(true);
+      mainWindow.setSize(420, 340);
+      mainWindow.setPosition(workArea.width - 440, 40);
+      mainWindow.setResizable(false);
+    } else {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setSize(900, 680);
+      mainWindow.center();
+      mainWindow.setResizable(true);
+    }
+    return { floating: isFloating };
+  });
+
+  ipcMain.handle('get-floating-state', () => {
+    return { floating: isFloating };
   });
 }
 

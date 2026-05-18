@@ -160,6 +160,23 @@ function populateKeySelect(keys, currentIndex) {
   });
 }
 
+// ── Floating mode ──
+function updateFloatingUI(floating) {
+  const btn = document.getElementById('floating-toggle-btn');
+  const hint = document.getElementById('floating-hint');
+  if (floating) {
+    btn.textContent = '关闭悬浮';
+    btn.className = 'danger';
+    hint.textContent = '双击窗口可退出悬浮模式';
+    document.body.classList.add('floating-mode');
+  } else {
+    btn.textContent = '开启悬浮';
+    btn.className = 'secondary';
+    hint.textContent = '窗口置顶缩小，常驻桌面';
+    document.body.classList.remove('floating-mode');
+  }
+}
+
 // ── Initialization ──
 async function init() {
   initChart();
@@ -175,6 +192,10 @@ async function init() {
     if (data.history && data.history.length) {
       updateChart(data.history);
     }
+
+    // Restore floating state
+    const state = await window.deepseekAPI.getFloatingState();
+    updateFloatingUI(state.floating);
   } catch (err) {
     console.error('init error:', err);
     setError('初始化失败');
@@ -301,5 +322,24 @@ document.addEventListener('DOMContentLoaded', () => {
   // Enter key to add
   document.getElementById('key-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') document.getElementById('key-add-btn').click();
+  });
+
+  // Floating mode toggle
+  document.getElementById('floating-toggle-btn').addEventListener('click', async () => {
+    try {
+      const result = await window.deepseekAPI.toggleFloating();
+      updateFloatingUI(result.floating);
+    } catch (err) {
+      console.error('toggle floating error:', err);
+    }
+  });
+
+  // Double-click to exit floating mode
+  document.addEventListener('dblclick', async () => {
+    const state = await window.deepseekAPI.getFloatingState();
+    if (state.floating) {
+      const result = await window.deepseekAPI.toggleFloating();
+      updateFloatingUI(result.floating);
+    }
   });
 });

@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('deepseekAPI', {
   switchKey: (index) => ipcRenderer.invoke('switch-key', index),
   updateSettings: (settings) => ipcRenderer.invoke('update-settings', settings),
   getHistory: () => ipcRenderer.invoke('get-history'),
+  toggleFloating: () => ipcRenderer.invoke('toggle-floating'),
+  getFloatingState: () => ipcRenderer.invoke('get-floating-state'),
   onBalanceUpdated: (callback) => {
     ipcRenderer.on('balance-updated', (_, data) => callback(data));
   },
