@@ -20,6 +20,7 @@ let mainWindow = null;
 let tray = null;
 let pollingTimer = null;
 let lastAlerted = {};
+let pollingInProgress = false;
 
 function loadStore() {
   try {
@@ -28,6 +29,8 @@ function loadStore() {
   } catch {
     store = JSON.parse(JSON.stringify(defaultStore));
   }
+  // Prime lastAlerted so first poll doesn't trigger stale alerts
+  store.keys.forEach(key => { lastAlerted[getKeyHash(key)] = true; });
 }
 
 function saveStore() {
@@ -37,68 +40,98 @@ function saveStore() {
 }
 
 // ── DeepSeek API ──
+function getKeyHash(apiKey) {
+  return apiKey.substring(0, 16);
+}
+
 async function fetchBalance(apiKey) {
-  const res = await fetch('https://api.deepseek.com/user/balance', {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return await res.json();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch('https://api.deepseek.com/user/balance', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`API error: ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function pollBalance() {
-  if (!store.keys.length || !mainWindow) return;
+  if (pollingInProgress) return;
+  pollingInProgress = true;
+  try {
+    if (!store.keys.length || !mainWindow) return;
 
-  for (let i = 0; i < store.keys.length; i++) {
-    try {
-      const data = await fetchBalance(store.keys[i]);
-      const cnyInfo = data.balance_infos.find(b => b.currency === 'CNY')
-                  || data.balance_infos[0];
-      if (!cnyInfo) continue;
+    for (let i = 0; i < store.keys.length; i++) {
+      try {
+        const data = await fetchBalance(store.keys[i]);
+        const cnyInfo = data.balance_infos.find(b => b.currency === 'CNY')
+                    || data.balance_infos[0];
+        if (!cnyInfo) continue;
 
-      const keyHash = `key_${i}`;
-      if (!store.history[keyHash]) store.history[keyHash] = [];
+        const keyHash = getKeyHash(store.keys[i]);
+        if (!store.history[keyHash]) store.history[keyHash] = [];
 
-      store.history[keyHash].push({
-        timestamp: Date.now(),
-        total_balance: parseFloat(cnyInfo.total_balance),
-        granted_balance: parseFloat(cnyInfo.granted_balance || 0),
-        topped_up_balance: parseFloat(cnyInfo.topped_up_balance || 0),
-        currency: cnyInfo.currency,
-        is_available: data.is_available,
-      });
-
-      // Keep last 30 days of data (48 data points at 5min × 24h × 30d = 8640, but we trim to 10000)
-      if (store.history[keyHash].length > 10000) {
-        store.history[keyHash] = store.history[keyHash].slice(-5000);
-      }
-
-      saveStore();
-
-      // Alert check
-      const total = parseFloat(cnyInfo.total_balance);
-      if (total < store.settings.alertThreshold && !lastAlerted[keyHash]) {
-        lastAlerted[keyHash] = true;
-        const notif = new Notification({
-          title: 'DeepSeek 余额预警',
-          body: `Key #${i + 1} 余额 ${total}${cnyInfo.currency}，低于阈值 ${store.settings.alertThreshold}${cnyInfo.currency}`,
-        });
-        notif.show();
-        if (mainWindow) mainWindow.webContents.send('alert', `Key #${i + 1} 余额不足: ${total}${cnyInfo.currency}`);
-      } else if (total >= store.settings.alertThreshold) {
-        lastAlerted[keyHash] = false;
-      }
-
-      // Send update to renderer if this is the current key
-      if (i === store.currentKeyIndex) {
-        mainWindow.webContents.send('balance-updated', {
-          balance: cnyInfo,
-          is_available: data.is_available,
+        store.history[keyHash].push({
+          timestamp: Date.now(),
           total_balance: parseFloat(cnyInfo.total_balance),
+          granted_balance: parseFloat(cnyInfo.granted_balance || 0),
+          topped_up_balance: parseFloat(cnyInfo.topped_up_balance || 0),
+          currency: cnyInfo.currency,
+          is_available: data.is_available,
         });
+
+        // Keep last 30 days of data (48 data points at 5min x 24h x 30d = 8640, but we trim to 10000)
+        if (store.history[keyHash].length > 10000) {
+          store.history[keyHash] = store.history[keyHash].slice(-5000);
+        }
+
+        // Alert check
+        const total = parseFloat(cnyInfo.total_balance);
+        if (total < store.settings.alertThreshold && !lastAlerted[keyHash]) {
+          lastAlerted[keyHash] = true;
+          const notif = new Notification({
+            title: 'DeepSeek 余额预警',
+            body: `Key #${i + 1} 余额 ${total}${cnyInfo.currency}，低于阈值 ${store.settings.alertThreshold}${cnyInfo.currency}`,
+          });
+          notif.show();
+          if (mainWindow) mainWindow.webContents.send('alert', `Key #${i + 1} 余额不足: ${total}${cnyInfo.currency}`);
+        } else if (total >= store.settings.alertThreshold) {
+          lastAlerted[keyHash] = false;
+        }
+
+        // Availability alert
+        if (!data.is_available && !lastAlerted[`unavail_${keyHash}`]) {
+          lastAlerted[`unavail_${keyHash}`] = true;
+          const notif = new Notification({
+            title: 'DeepSeek 账户异常',
+            body: `Key #${i + 1} 账户状态不可用`,
+          });
+          notif.show();
+          if (mainWindow) mainWindow.webContents.send('alert', `Key #${i + 1} 账户不可用`);
+        } else if (data.is_available) {
+          lastAlerted[`unavail_${keyHash}`] = false;
+        }
+
+        // Send update to renderer if this is the current key
+        if (i === store.currentKeyIndex) {
+          mainWindow.webContents.send('balance-updated', {
+            balance: cnyInfo,
+            is_available: data.is_available,
+            total_balance: parseFloat(cnyInfo.total_balance),
+          });
+        }
+      } catch (err) {
+        console.error(`Poll key #${i + 1} error:`, err.message);
       }
-    } catch (err) {
-      console.error(`Poll key #${i + 1} error:`, err.message);
     }
+
+    saveStore();
+  } finally {
+    pollingInProgress = false;
   }
 }
 
@@ -144,8 +177,30 @@ function createWindow() {
 }
 
 // ── Tray ──
+function createTrayIcon() {
+  // Create a 16x16 icon using a base64 PNG (solid blue dot)
+  const size = 16;
+  const canvas = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - 8, dy = y - 8;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const idx = (y * size + x) * 4;
+      if (dist < 6) {
+        canvas[idx] = 0x4f;     // R
+        canvas[idx + 1] = 0xc3; // G
+        canvas[idx + 2] = 0xf7; // B
+        canvas[idx + 3] = 0xff; // A
+      } else {
+        canvas[idx + 3] = 0; // transparent
+      }
+    }
+  }
+  return nativeImage.createFromBuffer(canvas, { width: size, height: size });
+}
+
 function createTray() {
-  const icon = nativeImage.createEmpty();
+  const icon = createTrayIcon();
   tray = new Tray(icon);
 
   const updateTrayMenu = () => {
@@ -171,7 +226,7 @@ function createTray() {
 function setupIPC() {
   ipcMain.handle('get-initial-data', () => {
     const currentKey = store.keys[store.currentKeyIndex] || null;
-    const keyHash = `key_${store.currentKeyIndex}`;
+    const keyHash = currentKey ? getKeyHash(currentKey) : null;
     const history = store.history[keyHash] || [];
     return {
       keys: store.keys,
@@ -201,17 +256,15 @@ function setupIPC() {
 
   ipcMain.handle('delete-key', async (_, index) => {
     if (index < 0 || index >= store.keys.length) return { ok: false, error: '索引无效' };
+    const keyHash = getKeyHash(store.keys[index]);
+    delete store.history[keyHash];
+    delete lastAlerted[keyHash];
     store.keys.splice(index, 1);
-    // Clear all history when keys change (histories re-accumulate quickly)
-    store.history = {};
-    lastAlerted = {};
-
     if (store.currentKeyIndex >= store.keys.length) {
       store.currentKeyIndex = Math.max(0, store.keys.length - 1);
     }
     saveStore();
     if (!store.keys.length) stopPolling();
-
     return { ok: true, keys: store.keys, currentKeyIndex: store.currentKeyIndex };
   });
 
@@ -219,7 +272,7 @@ function setupIPC() {
     if (index < 0 || index >= store.keys.length) return { ok: false };
     store.currentKeyIndex = index;
     saveStore();
-    const keyHash = `key_${index}`;
+    const keyHash = getKeyHash(store.keys[index]);
     return { ok: true, history: store.history[keyHash] || [] };
   });
 
@@ -236,8 +289,8 @@ function setupIPC() {
   });
 
   ipcMain.handle('get-history', () => {
-    const keyHash = `key_${store.currentKeyIndex}`;
-    return store.history[keyHash] || [];
+    const keyHash = store.keys[store.currentKeyIndex] ? getKeyHash(store.keys[store.currentKeyIndex]) : null;
+    return keyHash ? (store.history[keyHash] || []) : [];
   });
 }
 
