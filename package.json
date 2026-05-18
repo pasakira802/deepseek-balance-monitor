@@ -1,0 +1,18 @@
+{
+  "name": "deepseek-balance-monitor",
+  "version": "1.0.0",
+  "description": "DeepSeek API 余额实时监控桌面应用",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [
+    "deepseek",
+    "balance",
+    "monitor"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^42.1.0"
+  }
+}
