@@ -22,11 +22,11 @@ function initChart() {
       datasets: [{
         label: '总余额',
         data: [],
-        borderColor: '#4fc3f7',
-        backgroundColor: 'rgba(79, 195, 247, 0.08)',
+        borderColor: '#64b5f6',
+        backgroundColor: 'rgba(100, 181, 246, 0.12)',
         fill: true,
-        tension: 0.3,
-        pointRadius: 2,
+        tension: 0.4,
+        pointRadius: 0,
         pointHoverRadius: 5,
         borderWidth: 2,
       }],
@@ -38,11 +38,13 @@ function initChart() {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#1a2736',
-          titleColor: '#e8edf2',
-          bodyColor: '#e8edf2',
-          borderColor: '#2a3a4e',
+          backgroundColor: 'rgba(14, 21, 40, 0.85)',
+          titleColor: 'rgba(255, 255, 255, 0.9)',
+          bodyColor: 'rgba(255, 255, 255, 0.9)',
+          borderColor: 'rgba(255, 255, 255, 0.1)',
           borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
           callbacks: {
             label: (ctx) => `${formatCurrency(ctx.parsed.y, currentData.currency || 'CNY')}`,
           },
@@ -50,12 +52,12 @@ function initChart() {
       },
       scales: {
         x: {
-          ticks: { color: '#8899aa', maxTicksLimit: 8, font: { size: 11 } },
-          grid: { color: 'rgba(42, 58, 78, 0.5)' },
+          ticks: { color: 'rgba(255, 255, 255, 0.35)', maxTicksLimit: 8, font: { size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
         },
         y: {
-          ticks: { color: '#8899aa', font: { size: 11 } },
-          grid: { color: 'rgba(42, 58, 78, 0.5)' },
+          ticks: { color: 'rgba(255, 255, 255, 0.35)', font: { size: 11 } },
+          grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
         },
       },
     },
